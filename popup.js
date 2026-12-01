@@ -9,9 +9,11 @@ async function load() {
 }
 
 function save() {
+  // Write immediately: the popup closes as soon as you click away, which used to drop the last edit
+  // while it was still waiting on a debounce timer. Only the "Saved" badge is debounced.
+  chrome.storage.local.set({ jaf: data });
   clearTimeout(timer);
-  timer = setTimeout(async () => {
-    await chrome.storage.local.set({ jaf: data });
+  timer = setTimeout(() => {
     const s = $('status');
     s.textContent = 'Saved';
     s.classList.add('on');
@@ -142,8 +144,10 @@ $('fill').addEventListener('click', async () => {
 $('export').addEventListener('click', () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const a = el('a', { href: url, download: 'job-autofill-backup.json' });
+  document.body.append(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 });
 
 $('import').addEventListener('click', () => $('importFile').click());

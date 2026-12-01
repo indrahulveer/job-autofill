@@ -12,10 +12,11 @@ async function runFill(tabId) {
   await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['fields.js', 'content.js'] });
   const out = await chrome.scripting.executeScript({
     target: { tabId, allFrames: true },
-    func: (d) => window.__jobAutofill.fillPage(d),
+    // frames where the script could not load (sandboxed / blocked) must not break the whole fill
+    func: (d) => (window.__jobAutofill ? window.__jobAutofill.fillPage(d) : 0),
     args: [data]
   });
-  const n = out.reduce((sum, r) => sum + (r.result || 0), 0);
+  const n = out.reduce((sum, r) => sum + (Number(r.result) || 0), 0);
   chrome.action.setBadgeBackgroundColor({ tabId, color: '#34a853' });
   chrome.action.setBadgeText({ tabId, text: String(n) });
   setTimeout(() => chrome.action.setBadgeText({ tabId, text: '' }), 4000);
@@ -34,7 +35,15 @@ async function insertValue(tabId, frameId, value) {
 
 const preview = (s) => (s.length > 32 ? s.slice(0, 32) + '…' : s).replace(/\s+/g, ' ');
 
-async function buildMenus() {
+// Rebuilds are queued one after another: two overlapping rebuilds (storage changes fire in bursts)
+// both try to create the same menu ids and fail with "duplicate id".
+let menuQueue = Promise.resolve();
+function buildMenus() {
+  menuQueue = menuQueue.then(doBuildMenus).catch(() => {});
+  return menuQueue;
+}
+
+async function doBuildMenus() {
   await chrome.contextMenus.removeAll();
   const data = await getData();
   chrome.contextMenus.create({ id: 'jaf-fill', title: 'Job Autofill: fill this page', contexts: ['page', 'editable'] });
