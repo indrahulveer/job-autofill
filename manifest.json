@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Job Autofill Vault",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Save your reusable job-application details once and autofill them on any careers page.",
   "permissions": ["storage", "activeTab", "scripting", "contextMenus"],
   "action": {

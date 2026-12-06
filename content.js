@@ -132,6 +132,24 @@
     ['delhi', 'new delhi', 'nct of delhi', 'national capital territory of delhi', 'dl', 'delhi ncr'], ['jammu and kashmir', 'jammu kashmir', 'jk'],
     ['ladakh'], ['chandigarh'], ['puducherry', 'pondicherry', 'py'], ['andaman and nicobar islands', 'andaman nicobar'],
     ['lakshadweep'], ['dadra and nagar haveli and daman and diu', 'dadra nagar haveli', 'daman and diu'],
+    // same answer, different words (EEO / personal questions)
+    ['prefer not to say', 'prefer not to answer', 'prefer not to disclose', 'decline to self identify', 'decline to answer', 'decline to identify', 'i don t wish to answer',
+      'i do not wish to answer', 'i choose not to disclose', 'choose not to disclose', 'not specified', 'rather not say', 'i prefer not to answer', 'i do not want to answer', 'i don t want to answer'],
+    ['male', 'man'], ['female', 'woman'], ['non binary', 'nonbinary', 'genderqueer', 'gender non conforming'],
+    ['no', 'i am not a protected veteran', 'not a protected veteran', 'i am not a veteran', 'not a veteran', 'i do not have a disability', 'no i do not have a disability', 'no i don t have a disability'],
+    ['yes', 'i have a disability', 'yes i have a disability', 'yes i have a disability or have had one in the past'],
+    ['single', 'unmarried', 'never married'],
+    // qualifications
+    ['b tech', 'btech', 'b e', 'bachelor of technology', 'bachelor of engineering', 'bachelor s degree', 'bachelors degree', 'bachelor degree', 'bachelors', 'bachelor', 'undergraduate degree', 'undergraduate'],
+    ['m tech', 'mtech', 'm e', 'master of technology', 'master of engineering', 'master s degree', 'masters degree', 'master degree', 'masters', 'master', 'postgraduate', 'post graduate'],
+    ['mba', 'master of business administration', 'masters in business administration', 'pgdm'],
+    ['b sc', 'bsc', 'bachelor of science'], ['m sc', 'msc', 'master of science'], ['b com', 'bcom', 'bachelor of commerce'], ['m com', 'mcom', 'master of commerce'],
+    ['bca', 'bachelor of computer applications'], ['mca', 'master of computer applications'], ['phd', 'ph d', 'doctorate', 'doctor of philosophy'], ['diploma', 'polytechnic'],
+    ['computer science', 'cse', 'cs', 'computer science engineering', 'computer science and engineering'], ['information technology', 'it'],
+    ['electronics and communication', 'ece', 'electronics and communication engineering'], ['electrical and electronics', 'eee', 'electrical and electronics engineering'],
+    ['mechanical engineering', 'mech', 'mechanical'],
+    // how you heard about the job
+    ['linkedin', 'linked in'], ['job portal', 'job board', 'job site', 'job website'],
     // common cities with two names
     ['bengaluru', 'bangalore', 'bengaluru urban', 'bangalore urban'], ['chennai', 'madras'], ['mumbai', 'bombay'],
     ['kolkata', 'calcutta'], ['gurugram', 'gurgaon'], ['pune', 'poona'], ['kochi', 'cochin', 'ernakulam'],
@@ -155,25 +173,55 @@
   // items: [{text, value}] (already normalised). Returns the best index or -1.
   function bestIndex(items, value) {
     const cands = variantsOf(value);
-    const ok = items.map((it, i) => ({ text: it.text, value: it.value || '', i })).filter((it) => it.text && !PLACEHOLDER.test(it.text));
+    const ok = items.map((it, i) => ({ text: it.text, value: it.value || '', raw: it.raw || '', i })).filter((it) => it.text && !PLACEHOLDER.test(it.text));
     for (const c of cands) {                                   // 1) exact (text or value attribute)
       const h = ok.find((it) => it.text === c || it.value === c);
       if (h) return h.i;
     }
+    const plus = /^\s*\+/.test(String(value));                 // "+91" must find "India (+91)" although "91" is short
     for (const c of cands) {                                   // 2) option contains the whole words, e.g. "India (+91)"
-      if (c.length < 3) continue;
+      if (c.length < 3 && !(plus && /^\d+$/.test(c))) continue;
       const re = new RegExp('(^|\\s)' + esc(c) + '(\\s|$)');
       const hits = ok.filter((it) => re.test(it.text)).sort((x, y) => x.text.length - y.text.length);
       if (hits.length) return hits[0].i;
     }
     const nv = ' ' + norm(value) + ' ';                        // 3) your value contains the option, e.g. "Bangalore, India" -> "India"
     const rev = ok.filter((it) => it.text.length >= 3 && nv.includes(' ' + it.text + ' ')).sort((x, y) => y.text.length - x.text.length);
-    return rev.length ? rev[0].i : -1;
+    if (rev.length) return rev[0].i;
+    return numericIndex(ok, value);                            // 4) "4" or "30 days" -> "3-5 years" / "1 month"
+  }
+
+  // A number typed in your profile ("4", "4.5 years", "30 days", "12 LPA") picks the dropdown range that holds it:
+  // "3-5 years", "0 to 1", "Less than 1 year", "10+ years", "15 days", "1 month".
+  function numericIndex(items, value) {
+    const m = String(value).trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(years?|yrs?|months?|mos?|days?|lpa|lakhs?)?$/);
+    if (!m) return -1;
+    let n = parseFloat(m[1]);
+    const u = m[2] || '';
+    if (/^mo/.test(u)) n *= 30;                                // compare notice periods in days
+    const valueInDays = /^(day|mo)/.test(u);
+    let best = -1, bestSpan = Infinity;
+    items.forEach((it) => {
+      const raw = String(it.raw || it.text || '').toLowerCase();
+      const nums = (raw.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+      if (!nums.length) return;
+      const mult = valueInDays && /month/.test(raw) ? 30 : 1;
+      let lo, hi;
+      if (nums.length === 1 && /(less than|below|under|up to|upto|within|maximum|max\b|<)/.test(raw)) { lo = 0; hi = nums[0] * mult; }
+      else if (nums.length === 1 && /(more than|above|over|greater|at least|minimum|min\b|>|\+|or more|plus)/.test(raw)) { lo = nums[0] * mult; hi = Infinity; }
+      else if (nums.length >= 2) { lo = Math.min(nums[0], nums[1]) * mult; hi = Math.max(nums[0], nums[1]) * mult; }
+      else { lo = hi = nums[0] * mult; }
+      if (n >= lo && n <= hi) {
+        const span = hi - lo;
+        if (best < 0 || span < bestSpan) { best = it.i; bestSpan = span; }
+      }
+    });
+    return best;
   }
 
   function fillSelect(el, val) {
     const opts = Array.from(el.options);
-    const i = bestIndex(opts.map((o) => ({ text: norm(o.text), value: norm(o.value) })), val);
+    const i = bestIndex(opts.map((o) => ({ text: norm(o.text), value: norm(o.value), raw: o.text })), val);
     if (i < 0) return false;
     setNative(el, opts[i].value);
     return true;
@@ -210,7 +258,7 @@
   function pickFromList(el, value) {
     const opts = listOptions(el);
     if (!opts.length) return { found: false, any: false };
-    const i = bestIndex(opts.map((o) => ({ text: norm(txt(o)), value: '' })), value);
+    const i = bestIndex(opts.map((o) => ({ text: norm(txt(o)), value: '', raw: txt(o) })), value);
     if (i < 0) return { found: false, any: true };
     clickEl(opts[i]);
     return { found: true, any: true };
@@ -420,13 +468,17 @@
   }
 
   function pickOption(opts, value) {
-    const v = norm(value);
-    if (!v) return null;
+    const cands = variantsOf(value);                  // "Man" = "Male", "Decline to answer" = "Prefer not to say" ...
+    if (!cands.length) return null;
     const labels = opts.map(optionLabel);
-    let i = labels.findIndex((l) => l === v);
-    if (i < 0) i = labels.findIndex((l) => l.startsWith(v + ' '));
-    if (i < 0) i = labels.findIndex((l) => l.length <= 40 && new RegExp('(^|\\s)' + esc(v) + '(\\s|$)').test(l));
-    return i < 0 ? null : opts[i];
+    for (const v of cands) { const i = labels.findIndex((l) => l === v); if (i >= 0) return opts[i]; }
+    for (const v of cands) { const i = labels.findIndex((l) => l.startsWith(v + ' ')); if (i >= 0) return opts[i]; }
+    for (const v of cands) {
+      const re = new RegExp('(^|\\s)' + esc(v) + '(\\s|$)');
+      const i = labels.findIndex((l) => l.length <= 40 && re.test(l));
+      if (i >= 0) return opts[i];
+    }
+    return null;
   }
 
   function matchChoice(question) {

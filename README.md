@@ -16,6 +16,10 @@
 - **Work location vs current location:** "Job / Work / Company / Office location" (and a bare "Location" or "City" inside an Experience / Employment section) uses **Work location**. "Preferred location" uses its own field. Only "Current location / city" uses where you live now. A "Location" under Education is left blank.
 - **Country, State, Citizenship:** filled in `<select>` lists and in searchable / custom dropdowns (it types, waits for suggestions and clicks the match). Country is filled first so the State list can load. "India" also matches "IN", "Indian" and "India (+91)"; Indian state names match their codes (Karnataka = KA); Bangalore = Bengaluru.
 
+- **Same meaning, different words:** each field knows many wordings (e.g. Mobile No. / Cell / Contact number; Designation / Job title / Most recent title; Date of joining / Earliest start date; Pass out year / Year of graduation). The lists come from the labels used by Greenhouse, Lever, Workday, Ashby, SmartRecruiters, Taleo, LinkedIn / Indeed screening questions and Indian portals (CTC, notice period, relevant experience, father's name, category, CGPA ...).
+- **Dropdowns understand numbers and synonyms:** "4" picks "3-5 years", "30 days" picks "1 month", "+91" picks "India (+91)", Male = Man, "Prefer not to say" = "I don't wish to answer", B.Tech = Bachelor's Degree, MBA = Master of Business Administration.
+- **Alternate / reference / emergency** emails and phones are never filled with your own.
+
 ## Limits
 - Resume/file uploads can't be automated by extensions; attach manually.
 - Yes/No, Male/Female and similar radio or button questions are answered from the "Choice questions" section of the Profile tab. Checkboxes (e.g. "I agree") are never ticked.

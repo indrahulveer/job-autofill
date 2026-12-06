@@ -39,7 +39,8 @@ function renderFields() {
   const root = $('fields');
   root.replaceChildren();
   const groups = [...new Set(JAF_FIELDS.map((f) => f.group))];
-  groups.sort((a, b) => (a === 'Choice questions') - (b === 'Choice questions')); // yes/no questions go last
+  const rank = (g) => { const i = JAF_GROUP_ORDER.indexOf(g); return i < 0 ? 99 : i; };
+  groups.sort((a, b) => rank(a) - rank(b)); // Basics first, yes/no questions last
   groups.forEach((g) => {
     root.append(el('h2', { className: 'group-title', textContent: g }));
     const list = el('div', { className: 'group' });
